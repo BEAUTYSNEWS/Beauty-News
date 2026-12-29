@@ -1,0 +1,6 @@
+
+beauty-news/
+├── fetch_news.py
+├── index.html
+├── news.json                  
+└── .github/workflows/daily.yml
