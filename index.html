@@ -5,50 +5,102 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Beauty Radar · Novedades de maquillaje</title>
 <style>
-  :root { --bg:#faf7f5; --ink:#1d1d1f; --muted:#6e6e73; --accent:#c2185b; --card:#fff; }
+  :root {
+    --ink:#1a1a1f; --muted:#77737d; --bg:#f6f2ef; --card:#ffffff;
+    --launch:#d81b73; --collab:#7b3fc4; --event:#c28a1b; --line:#e8e1dc;
+  }
   * { box-sizing:border-box; }
-  body { margin:0; font-family:Arial,Helvetica,sans-serif; background:var(--bg); color:var(--ink); }
-  header { padding:32px 20px 16px; text-align:center; }
-  header h1 { margin:0; font-size:2rem; letter-spacing:.5px; }
-  header p { margin:6px 0 0; color:var(--muted); font-size:.9rem; }
-  .controls { max-width:1100px; margin:0 auto; padding:0 20px 10px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
-  .chip { border:1px solid #ddd; background:#fff; border-radius:999px; padding:6px 14px; cursor:pointer; font-size:.85rem; }
-  .chip.active { background:var(--accent); color:#fff; border-color:var(--accent); }
-  input[type=search] { flex:1; min-width:180px; padding:8px 12px; border:1px solid #ddd; border-radius:8px; }
-  main { max-width:1100px; margin:0 auto; padding:10px 20px 40px; display:grid;
-         grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:16px; }
-  .card { background:var(--card); border-radius:14px; padding:18px; box-shadow:0 2px 8px rgba(0,0,0,.06);
-          display:flex; flex-direction:column; gap:8px; }
-  .meta { display:flex; justify-content:space-between; font-size:.75rem; color:var(--muted); }
-  .brand { font-weight:bold; color:var(--accent); text-transform:uppercase; letter-spacing:.5px; }
-  .tag { align-self:flex-start; font-size:.7rem; padding:3px 10px; border-radius:999px; background:#f3e5ec; color:var(--accent); }
-  .card a { color:var(--ink); text-decoration:none; font-weight:bold; line-height:1.3; }
-  .card a:hover { color:var(--accent); }
-  .empty { grid-column:1/-1; text-align:center; color:var(--muted); padding:40px; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font-family:"Segoe UI",Helvetica,Arial,sans-serif; }
+
+  .hero { background:linear-gradient(135deg,#14101a 0%,#3a1630 60%,#6b1f4d 100%);
+          color:#fff; padding:48px 20px 56px; text-align:center; }
+  .hero .eyebrow { letter-spacing:4px; font-size:.7rem; text-transform:uppercase; color:#e9c3d8; }
+  .hero h1 { margin:10px 0 6px; font-family:Georgia,"Times New Roman",serif;
+             font-weight:normal; font-size:2.8rem; letter-spacing:1px; }
+  .hero p.sub { margin:0; color:#d9cbd3; font-size:.95rem; }
+  .stats { display:flex; justify-content:center; gap:14px; flex-wrap:wrap; margin-top:26px; }
+  .stat { background:rgba(255,255,255,.1); border:1px solid rgba(255,255,255,.18);
+          border-radius:14px; padding:12px 24px; min-width:110px; }
+  .stat b { display:block; font-size:1.6rem; font-family:Georgia,serif; font-weight:normal; }
+  .stat span { font-size:.7rem; letter-spacing:1px; text-transform:uppercase; color:#e9c3d8; }
+  #updated { margin-top:18px; font-size:.75rem; color:#bfaab6; }
+
+  .bar { position:sticky; top:0; z-index:5; background:rgba(246,242,239,.95);
+         backdrop-filter:blur(6px); border-bottom:1px solid var(--line); }
+  .bar-in { max-width:1100px; margin:0 auto; padding:12px 20px; display:flex;
+            flex-direction:column; gap:10px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .chip { border:1px solid var(--line); background:#fff; color:var(--ink); border-radius:999px;
+          padding:6px 14px; cursor:pointer; font-size:.8rem; transition:all .15s; }
+  .chip:hover { border-color:var(--launch); }
+  .chip.active { background:var(--ink); color:#fff; border-color:var(--ink); }
+  input[type=search] { flex:1; min-width:200px; padding:10px 14px; border:1px solid var(--line);
+                       border-radius:10px; font-size:.9rem; background:#fff; }
+
+  main { max-width:1100px; margin:0 auto; padding:10px 20px 60px; }
+  h2.day { font-family:Georgia,serif; font-weight:normal; font-size:1.3rem; margin:30px 0 12px;
+           display:flex; align-items:center; gap:12px; }
+  h2.day::after { content:""; flex:1; height:1px; background:var(--line); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(310px,1fr)); gap:16px; }
+
+  .card { background:var(--card); border-radius:16px; padding:18px 18px 16px;
+          border-left:5px solid var(--c,#999); box-shadow:0 2px 10px rgba(30,10,30,.06);
+          display:flex; flex-direction:column; gap:10px; transition:transform .15s, box-shadow .15s; }
+  .card:hover { transform:translateY(-3px); box-shadow:0 8px 22px rgba(30,10,30,.12); }
+  .top { display:flex; align-items:center; gap:10px; }
+  .avatar { width:38px; height:38px; border-radius:50%; background:var(--c); color:#fff;
+            display:flex; align-items:center; justify-content:center; font-weight:bold;
+            font-family:Georgia,serif; flex:none; }
+  .brand { font-weight:bold; font-size:.85rem; letter-spacing:.5px; text-transform:uppercase; }
+  .src { font-size:.72rem; color:var(--muted); }
+  .tag { margin-left:auto; font-size:.68rem; padding:4px 10px; border-radius:999px;
+         background:color-mix(in srgb,var(--c) 14%,white); color:var(--c); font-weight:bold; }
+  .card a { color:var(--ink); text-decoration:none; font-weight:600; line-height:1.4; font-size:.98rem; }
+  .card a:hover { color:var(--c); }
+  .more { font-size:.75rem; color:var(--c); font-weight:bold; }
+
+  .empty { text-align:center; padding:70px 20px; color:var(--muted); }
+  .empty .big { font-size:3rem; }
+  footer { text-align:center; font-size:.72rem; color:var(--muted); padding:0 20px 30px; }
+  @media (max-width:600px){ .hero h1{font-size:2.1rem;} }
 </style>
 </head>
 <body>
-<header>
-  <h1>💄 Beauty Radar</h1>
-  <p id="updated">Cargando…</p>
-</header>
 
-<div class="controls" id="brandFilters"></div>
-<div class="controls" id="catFilters"></div>
-<div class="controls"><input type="search" id="search" placeholder="Buscar en los titulares…"></div>
+<section class="hero">
+  <div class="eyebrow">Makeup intelligence</div>
+  <h1>Beauty Radar</h1>
+  <p class="sub">Lanzamientos, colaboraciones y eventos de las marcas de maquillaje</p>
+  <div class="stats">
+    <div class="stat"><b id="sTotal">0</b><span>Noticias</span></div>
+    <div class="stat"><b id="sBrands">0</b><span>Marcas</span></div>
+    <div class="stat"><b id="sToday">0</b><span>Últimas 48 h</span></div>
+  </div>
+  <div id="updated">Cargando…</div>
+</section>
+
+<div class="bar"><div class="bar-in">
+  <div class="row" id="brandFilters"></div>
+  <div class="row" id="catFilters"></div>
+  <div class="row"><input type="search" id="search" placeholder="Buscar en los titulares…"></div>
+</div></div>
 
 <main id="list"></main>
+<footer>Fuente: Google News. Solo se muestran titulares y enlaces a los medios originales.</footer>
 
 <script>
-  const state = { brand: "Todas", category: "Todas", text: "", items: [] };
+  const COLORS = { "Lanzamiento":"#d81b73", "Colaboración":"#7b3fc4", "Evento":"#c28a1b" };
+  const state = { brand:"Todas", category:"Todas", text:"", items:[] };
   const $ = id => document.getElementById(id);
 
-  const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  // Escapa texto para que ningún titular pueda inyectar HTML
+  const esc = s => String(s ?? "").replace(/[&<>"']/g,
+    c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const safeUrl = u => /^https?:\/\//.test(u) ? u : "#";
 
-  function chips(containerId, values, key) {
-    const box = $(containerId);
-    box.innerHTML = "";
+  function chips(id, values, key) {
+    const box = $(id); box.innerHTML = "";
     ["Todas", ...values].forEach(v => {
       const b = document.createElement("button");
       b.className = "chip" + (state[key] === v ? " active" : "");
@@ -56,6 +108,14 @@
       b.onclick = () => { state[key] = v; render(); };
       box.appendChild(b);
     });
+  }
+
+  function dayLabel(d) {
+    const start = x => new Date(x.getFullYear(), x.getMonth(), x.getDate());
+    const diff = Math.round((start(new Date()) - start(d)) / 86400000);
+    if (diff <= 0) return "Hoy";
+    if (diff === 1) return "Ayer";
+    return d.toLocaleDateString("es-ES", { weekday:"long", day:"numeric", month:"long" });
   }
 
   function render() {
@@ -70,14 +130,35 @@
       (state.category === "Todas" || i.category === state.category) &&
       (!q || i.title.toLowerCase().includes(q)));
 
-    $("list").innerHTML = rows.length ? rows.map(i => `
-      <article class="card">
-        <div class="meta"><span class="brand">${esc(i.brand)}</span>
-          <span>${new Date(i.date).toLocaleDateString("es-ES",{day:"numeric",month:"short"})}</span></div>
-        <span class="tag">${esc(i.category)}</span>
-        <a href="${esc(safeUrl(i.link))}" target="_blank" rel="noopener noreferrer">${esc(i.title)}</a>
-        <div class="meta"><span>${esc(i.source)}</span></div>
-      </article>`).join("") : `<div class="empty">No hay noticias con estos filtros.</div>`;
+    if (!rows.length) {
+      $("list").innerHTML = `<div class="empty"><div class="big">💄</div>
+        <p>${state.items.length ? "No hay noticias con estos filtros." :
+        "Todavía no hay novedades. Vuelve mañana: el radar se actualiza cada día."}</p></div>`;
+      return;
+    }
+
+    // Agrupar por día (las noticias ya vienen ordenadas de más nueva a más antigua)
+    const groups = new Map();
+    rows.forEach(i => {
+      const label = dayLabel(new Date(i.date));
+      if (!groups.has(label)) groups.set(label, []);
+      groups.get(label).push(i);
+    });
+
+    let html = "";
+    groups.forEach((items, label) => {
+      html += `<h2 class="day">${esc(label)}</h2><div class="grid">` + items.map(i => `
+        <article class="card" style="--c:${COLORS[i.category] || "#888"}">
+          <div class="top">
+            <div class="avatar">${esc((i.brand || "?").charAt(0).toUpperCase())}</div>
+            <div><div class="brand">${esc(i.brand)}</div><div class="src">${esc(i.source)}</div></div>
+            <span class="tag">${esc(i.category)}</span>
+          </div>
+          <a href="${esc(safeUrl(i.link))}" target="_blank" rel="noopener noreferrer">${esc(i.title)}</a>
+          <span class="more">Leer noticia →</span>
+        </article>`).join("") + `</div>`;
+    });
+    $("list").innerHTML = html;
   }
 
   $("search").oninput = e => { state.text = e.target.value; render(); };
@@ -85,7 +166,11 @@
   fetch("news.json?v=" + Date.now())
     .then(r => r.json())
     .then(data => {
-      state.items = data.items;
+      state.items = data.items || [];
+      const limit = Date.now() - 48 * 3600 * 1000;
+      $("sTotal").textContent = state.items.length;
+      $("sBrands").textContent = new Set(state.items.map(i => i.brand)).size;
+      $("sToday").textContent = state.items.filter(i => new Date(i.date) >= limit).length;
       $("updated").textContent = "Última actualización: " +
         new Date(data.updated).toLocaleString("es-ES", { dateStyle:"long", timeStyle:"short" });
       render();
