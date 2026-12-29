@@ -1,0 +1,98 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beauty Radar · Novedades de maquillaje</title>
+<style>
+  :root { --bg:#faf7f5; --ink:#1d1d1f; --muted:#6e6e73; --accent:#c2185b; --card:#fff; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:Arial,Helvetica,sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:32px 20px 16px; text-align:center; }
+  header h1 { margin:0; font-size:2rem; letter-spacing:.5px; }
+  header p { margin:6px 0 0; color:var(--muted); font-size:.9rem; }
+  .controls { max-width:1100px; margin:0 auto; padding:0 20px 10px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .chip { border:1px solid #ddd; background:#fff; border-radius:999px; padding:6px 14px; cursor:pointer; font-size:.85rem; }
+  .chip.active { background:var(--accent); color:#fff; border-color:var(--accent); }
+  input[type=search] { flex:1; min-width:180px; padding:8px 12px; border:1px solid #ddd; border-radius:8px; }
+  main { max-width:1100px; margin:0 auto; padding:10px 20px 40px; display:grid;
+         grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:16px; }
+  .card { background:var(--card); border-radius:14px; padding:18px; box-shadow:0 2px 8px rgba(0,0,0,.06);
+          display:flex; flex-direction:column; gap:8px; }
+  .meta { display:flex; justify-content:space-between; font-size:.75rem; color:var(--muted); }
+  .brand { font-weight:bold; color:var(--accent); text-transform:uppercase; letter-spacing:.5px; }
+  .tag { align-self:flex-start; font-size:.7rem; padding:3px 10px; border-radius:999px; background:#f3e5ec; color:var(--accent); }
+  .card a { color:var(--ink); text-decoration:none; font-weight:bold; line-height:1.3; }
+  .card a:hover { color:var(--accent); }
+  .empty { grid-column:1/-1; text-align:center; color:var(--muted); padding:40px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>💄 Beauty Radar</h1>
+  <p id="updated">Cargando…</p>
+</header>
+
+<div class="controls" id="brandFilters"></div>
+<div class="controls" id="catFilters"></div>
+<div class="controls"><input type="search" id="search" placeholder="Buscar en los titulares…"></div>
+
+<main id="list"></main>
+
+<script>
+  const state = { brand: "Todas", category: "Todas", text: "", items: [] };
+  const $ = id => document.getElementById(id);
+
+  // Escapa texto para que ningún titular pueda inyectar HTML
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const safeUrl = u => /^https?:\/\//.test(u) ? u : "#";
+
+  function chips(containerId, values, key) {
+    const box = $(containerId);
+    box.innerHTML = "";
+    ["Todas", ...values].forEach(v => {
+      const b = document.createElement("button");
+      b.className = "chip" + (state[key] === v ? " active" : "");
+      b.textContent = v;
+      b.onclick = () => { state[key] = v; render(); };
+      box.appendChild(b);
+    });
+  }
+
+  function render() {
+    const brands = [...new Set(state.items.map(i => i.brand))].sort();
+    const cats = [...new Set(state.items.map(i => i.category))].sort();
+    chips("brandFilters", brands, "brand");
+    chips("catFilters", cats, "category");
+
+    const q = state.text.toLowerCase();
+    const rows = state.items.filter(i =>
+      (state.brand === "Todas" || i.brand === state.brand) &&
+      (state.category === "Todas" || i.category === state.category) &&
+      (!q || i.title.toLowerCase().includes(q)));
+
+    $("list").innerHTML = rows.length ? rows.map(i => `
+      <article class="card">
+        <div class="meta"><span class="brand">${esc(i.brand)}</span>
+          <span>${new Date(i.date).toLocaleDateString("es-ES",{day:"numeric",month:"short"})}</span></div>
+        <span class="tag">${esc(i.category)}</span>
+        <a href="${esc(safeUrl(i.link))}" target="_blank" rel="noopener noreferrer">${esc(i.title)}</a>
+        <div class="meta"><span>${esc(i.source)}</span></div>
+      </article>`).join("") : `<div class="empty">No hay noticias con estos filtros.</div>`;
+  }
+
+  $("search").oninput = e => { state.text = e.target.value; render(); };
+
+  fetch("news.json?v=" + Date.now())
+    .then(r => r.json())
+    .then(data => {
+      state.items = data.items;
+      $("updated").textContent = "Última actualización: " +
+        new Date(data.updated).toLocaleString("es-ES", { dateStyle:"long", timeStyle:"short" });
+      render();
+    })
+    .catch(() => { $("updated").textContent = "No se pudieron cargar las noticias."; });
+</script>
+</body>
+</html>
