@@ -32,16 +32,18 @@
             flex-direction:column; gap:10px; }
   .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
   .chip { border:1px solid var(--line); background:#fff; color:var(--ink); border-radius:999px;
-          padding:6px 14px; cursor:pointer; font-size:.8rem; transition:all .15s; }
+          padding:6px 14px; cursor:pointer; font-size:.8rem; transition:all .15s; text-transform:capitalize; }
   .chip:hover { border-color:var(--launch); }
   .chip.active { background:var(--ink); color:#fff; border-color:var(--ink); }
   input[type=search] { flex:1; min-width:200px; padding:10px 14px; border:1px solid var(--line);
                        border-radius:10px; font-size:.9rem; background:#fff; }
 
   main { max-width:1100px; margin:0 auto; padding:10px 20px 60px; }
-  h2.day { font-family:Georgia,serif; font-weight:normal; font-size:1.3rem; margin:30px 0 12px;
-           display:flex; align-items:center; gap:12px; }
-  h2.day::after { content:""; flex:1; height:1px; background:var(--line); }
+  h2.month { font-family:Georgia,serif; font-weight:normal; font-size:1.5rem; margin:34px 0 12px;
+             display:flex; align-items:center; gap:12px; text-transform:capitalize; }
+  h2.month small { font-family:"Segoe UI",Arial,sans-serif; font-size:.75rem; color:var(--muted);
+                   text-transform:none; }
+  h2.month::after { content:""; flex:1; height:1px; background:var(--line); order:3; }
   .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(310px,1fr)); gap:16px; }
 
   .card { background:var(--card); border-radius:16px; padding:18px 18px 16px;
@@ -73,14 +75,15 @@
   <h1>Beauty Radar</h1>
   <p class="sub">Lanzamientos, colaboraciones y eventos de las marcas de maquillaje</p>
   <div class="stats">
-    <div class="stat"><b id="sTotal">0</b><span>Noticias</span></div>
+    <div class="stat"><b id="sTotal">0</b><span>Noticias 2026</span></div>
     <div class="stat"><b id="sBrands">0</b><span>Marcas</span></div>
-    <div class="stat"><b id="sToday">0</b><span>Últimas 48 h</span></div>
+    <div class="stat"><b id="sMonth">0</b><span>Este mes</span></div>
   </div>
   <div id="updated">Cargando…</div>
 </section>
 
 <div class="bar"><div class="bar-in">
+  <div class="row" id="monthFilters"></div>
   <div class="row" id="brandFilters"></div>
   <div class="row" id="catFilters"></div>
   <div class="row"><input type="search" id="search" placeholder="Buscar en los titulares…"></div>
@@ -91,7 +94,7 @@
 
 <script>
   const COLORS = { "Lanzamiento":"#d81b73", "Colaboración":"#7b3fc4", "Evento":"#c28a1b" };
-  const state = { brand:"Todas", category:"Todas", text:"", items:[] };
+  const state = { month:"Todos", brand:"Todas", category:"Todas", text:"", items:[] };
   const $ = id => document.getElementById(id);
 
   // Escapa texto para que ningún titular pueda inyectar HTML
@@ -99,33 +102,35 @@
     c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const safeUrl = u => /^https?:\/\//.test(u) ? u : "#";
 
-  function chips(id, values, key) {
+  const monthKey = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+  const monthLabel = key => {
+    const [y, m] = key.split("-").map(Number);
+    return new Date(y, m - 1, 1).toLocaleDateString("es-ES", { month:"long", year:"numeric" });
+  };
+
+  function chips(id, values, key, labelFn) {
     const box = $(id); box.innerHTML = "";
-    ["Todas", ...values].forEach(v => {
+    const all = key === "month" ? "Todos" : "Todas";
+    [all, ...values].forEach(v => {
       const b = document.createElement("button");
       b.className = "chip" + (state[key] === v ? " active" : "");
-      b.textContent = v;
+      b.textContent = (v === all || !labelFn) ? v : labelFn(v);
       b.onclick = () => { state[key] = v; render(); };
       box.appendChild(b);
     });
   }
 
-  function dayLabel(d) {
-    const start = x => new Date(x.getFullYear(), x.getMonth(), x.getDate());
-    const diff = Math.round((start(new Date()) - start(d)) / 86400000);
-    if (diff <= 0) return "Hoy";
-    if (diff === 1) return "Ayer";
-    return d.toLocaleDateString("es-ES", { weekday:"long", day:"numeric", month:"long" });
-  }
-
   function render() {
+    const months = [...new Set(state.items.map(i => monthKey(new Date(i.date))))].sort().reverse();
     const brands = [...new Set(state.items.map(i => i.brand))].sort();
     const cats = [...new Set(state.items.map(i => i.category))].sort();
+    chips("monthFilters", months, "month", monthLabel);
     chips("brandFilters", brands, "brand");
     chips("catFilters", cats, "category");
 
     const q = state.text.toLowerCase();
     const rows = state.items.filter(i =>
+      (state.month === "Todos" || monthKey(new Date(i.date)) === state.month) &&
       (state.brand === "Todas" || i.brand === state.brand) &&
       (state.category === "Todas" || i.category === state.category) &&
       (!q || i.title.toLowerCase().includes(q)));
@@ -137,26 +142,30 @@
       return;
     }
 
-    // Agrupar por día (las noticias ya vienen ordenadas de más nueva a más antigua)
+    // Agrupar por mes (ya vienen ordenadas de más nueva a más antigua)
     const groups = new Map();
     rows.forEach(i => {
-      const label = dayLabel(new Date(i.date));
-      if (!groups.has(label)) groups.set(label, []);
-      groups.get(label).push(i);
+      const k = monthKey(new Date(i.date));
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(i);
     });
 
     let html = "";
-    groups.forEach((items, label) => {
-      html += `<h2 class="day">${esc(label)}</h2><div class="grid">` + items.map(i => `
+    groups.forEach((items, k) => {
+      html += `<h2 class="month">${esc(monthLabel(k))} <small>${items.length} noticias</small></h2><div class="grid">` +
+        items.map(i => {
+          const day = new Date(i.date).toLocaleDateString("es-ES", { day:"numeric", month:"short" });
+          return `
         <article class="card" style="--c:${COLORS[i.category] || "#888"}">
           <div class="top">
             <div class="avatar">${esc((i.brand || "?").charAt(0).toUpperCase())}</div>
-            <div><div class="brand">${esc(i.brand)}</div><div class="src">${esc(i.source)}</div></div>
+            <div><div class="brand">${esc(i.brand)}</div><div class="src">${esc(i.source)} · ${esc(day)}</div></div>
             <span class="tag">${esc(i.category)}</span>
           </div>
           <a href="${esc(safeUrl(i.link))}" target="_blank" rel="noopener noreferrer">${esc(i.title)}</a>
           <span class="more">Leer noticia →</span>
-        </article>`).join("") + `</div>`;
+        </article>`;
+        }).join("") + `</div>`;
     });
     $("list").innerHTML = html;
   }
@@ -167,10 +176,10 @@
     .then(r => r.json())
     .then(data => {
       state.items = data.items || [];
-      const limit = Date.now() - 48 * 3600 * 1000;
+      const thisMonth = monthKey(new Date());
       $("sTotal").textContent = state.items.length;
       $("sBrands").textContent = new Set(state.items.map(i => i.brand)).size;
-      $("sToday").textContent = state.items.filter(i => new Date(i.date) >= limit).length;
+      $("sMonth").textContent = state.items.filter(i => monthKey(new Date(i.date)) === thisMonth).length;
       $("updated").textContent = "Última actualización: " +
         new Date(data.updated).toLocaleString("es-ES", { dateStyle:"long", timeStyle:"short" });
       render();
