@@ -1,4 +1,5 @@
 import json
+import time
 import urllib.parse
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -28,19 +29,19 @@ CATEGORIES = {
                     "llega", "presenta", "estrena", "edición limitada", "launch"],
 }
 
-KEEP_DAYS = 30
-SEARCH_WINDOW = "7d"
+START = datetime(2026, 1, 1, tzinfo=timezone.utc)   # el histórico empieza aquí
+DAILY_WINDOW = "7d"                                   # búsqueda diaria normal
 OUTPUT = Path("news.json")
 
-def classify(title: str):
+def classify(title):
     t = title.lower()
     for category, words in CATEGORIES.items():
         if any(w in t for w in words):
             return category
     return None
 
-def fetch_brand(brand, query, aliases):
-    q = urllib.parse.quote(f"{query} when:{SEARCH_WINDOW}")
+def fetch_brand(brand, query, aliases, extra):
+    q = urllib.parse.quote(f"{query} {extra}")
     url = f"https://news.google.com/rss/search?q={q}&hl=es&gl=ES&ceid=ES:es"
     feed = feedparser.parse(url)
     items = []
@@ -49,10 +50,8 @@ def fetch_brand(brand, query, aliases):
         if not any(a in title.lower() for a in aliases):
             continue
         category = classify(title)
-        if category is None:
-            continue
         published = e.get("published_parsed")
-        if not published:
+        if category is None or not published:
             continue
         items.append({
             "brand": brand,
@@ -64,23 +63,42 @@ def fetch_brand(brand, query, aliases):
         })
     return items
 
+def month_windows():
+    """Lista de (inicio, fin) por meses desde START hasta hoy."""
+    now = datetime.now(timezone.utc)
+    windows, cur = [], START
+    while cur <= now:
+        nxt = datetime(cur.year + (cur.month == 12), cur.month % 12 + 1, 1, tzinfo=timezone.utc)
+        windows.append((cur, nxt))
+        cur = nxt
+    return windows
+
 def main():
-    old = json.loads(OUTPUT.read_text(encoding="utf-8"))["items"] if OUTPUT.exists() else []
-    by_link = {i["link"]: i for i in old}
+    data = json.loads(OUTPUT.read_text(encoding="utf-8")) if OUTPUT.exists() else {}
+    by_link = {i["link"]: i for i in data.get("items", [])}
+    backfilled = data.get("backfilled", False)
+
+    if backfilled:
+        searches = [f"when:{DAILY_WINDOW}"]
+    else:
+        searches = [f"after:{a:%Y-%m-%d} before:{b:%Y-%m-%d}" for a, b in month_windows()]
+        print(f"Primera ejecución: rellenando histórico ({len(searches)} meses)")
 
     for brand, (query, aliases) in BRANDS.items():
-        try:
-            for item in fetch_brand(brand, query, aliases):
-                by_link[item["link"]] = item
-        except Exception as exc:
-            print(f"[aviso] {brand}: {exc}")
+        for extra in searches:
+            try:
+                for item in fetch_brand(brand, query, aliases, extra):
+                    by_link[item["link"]] = item
+            except Exception as exc:  # una búsqueda que falla no rompe el resto
+                print(f"[aviso] {brand} {extra}: {exc}")
+            time.sleep(0.5)  # pausa para no saturar a Google
 
-    limit = datetime.now(timezone.utc) - timedelta(days=KEEP_DAYS)
-    items = [i for i in by_link.values() if datetime.fromisoformat(i["date"]) >= limit]
+    items = [i for i in by_link.values() if datetime.fromisoformat(i["date"]) >= START]
     items.sort(key=lambda i: i["date"], reverse=True)
 
     OUTPUT.write_text(json.dumps({
         "updated": datetime.now(timezone.utc).isoformat(),
+        "backfilled": True,
         "items": items,
     }, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"{len(items)} noticias guardadas")
