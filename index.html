@@ -26,11 +26,17 @@
   .stat span { font-size:.7rem; letter-spacing:1px; text-transform:uppercase; color:#e9c3d8; }
   #updated { margin-top:18px; font-size:.75rem; color:#bfaab6; }
 
-  /* Barra de filtros */
+  /* Pestañas + filtros */
   .bar { position:sticky; top:0; z-index:10; background:rgba(246,242,239,.96);
          backdrop-filter:blur(6px); border-bottom:1px solid var(--line); }
   .bar-in { max-width:1100px; margin:0 auto; padding:12px 20px; display:flex;
-            gap:10px; flex-wrap:wrap; align-items:center; }
+            flex-direction:column; gap:10px; }
+  .tabs { display:flex; gap:8px; }
+  .tab { border:0; background:none; cursor:pointer; font-family:inherit; font-size:.95rem;
+         padding:8px 16px; border-radius:999px; color:var(--muted); font-weight:600; }
+  .tab.active { background:var(--ink); color:#fff; }
+  .filters { display:none; gap:10px; flex-wrap:wrap; align-items:center; }
+  .filters.show { display:flex; }
 
   .dd { position:relative; }
   .dd-btn { display:flex; align-items:center; gap:8px; border:1px solid var(--line); background:#fff;
@@ -51,7 +57,6 @@
   .clear-dd { display:block; width:100%; text-align:left; border:0; background:none; cursor:pointer;
               color:var(--launch); font-size:.78rem; padding:8px 10px; border-top:1px solid var(--line);
               margin-top:4px; font-family:inherit; }
-
   input[type=search] { flex:1; min-width:200px; padding:10px 14px; border:1px solid var(--line);
                        border-radius:10px; font-size:.9rem; background:#fff; font-family:inherit; }
   #clearAll { border:0; background:none; color:var(--launch); cursor:pointer; font-size:.82rem;
@@ -60,6 +65,8 @@
 
   main { max-width:1100px; margin:0 auto; padding:10px 20px 60px; }
   #resultCount { font-size:.8rem; color:var(--muted); margin:16px 0 0; }
+  .notice { background:#fff; border:1px dashed var(--line); border-radius:12px; padding:14px 18px;
+            margin:20px 0 4px; color:var(--muted); font-size:.88rem; }
   h2.month { font-family:Georgia,serif; font-weight:normal; font-size:1.5rem; margin:30px 0 12px;
              display:flex; align-items:center; gap:12px; }
   h2.month small { font-family:"Segoe UI",Arial,sans-serif; font-size:.75rem; color:var(--muted); }
@@ -99,22 +106,29 @@
   <h1>Beauty Radar</h1>
   <p class="sub">Lanzamientos, colaboraciones y eventos de las marcas de maquillaje</p>
   <div class="stats">
+    <div class="stat"><b id="sToday">0</b><span>Hoy</span></div>
     <div class="stat"><b id="sTotal">0</b><span>Noticias 2026</span></div>
     <div class="stat"><b id="sBrands">0</b><span>Marcas</span></div>
-    <div class="stat"><b id="sMonth">0</b><span>Este mes</span></div>
   </div>
   <div id="updated">Cargando…</div>
 </section>
 
 <div class="bar"><div class="bar-in">
-  <div class="dd" id="dd-month"></div>
-  <div class="dd" id="dd-brand"></div>
-  <div class="dd" id="dd-category"></div>
-  <input type="search" id="search" placeholder="Buscar en los titulares…">
-  <button id="clearAll" type="button">Borrar filtros</button>
+  <div class="tabs">
+    <button class="tab active" id="tab-today" type="button">📅 Hoy</button>
+    <button class="tab" id="tab-history" type="button">🗂 Histórico</button>
+  </div>
+  <div class="filters" id="filters">
+    <div class="dd" id="dd-month"></div>
+    <div class="dd" id="dd-brand"></div>
+    <div class="dd" id="dd-category"></div>
+    <input type="search" id="search" placeholder="Buscar en los titulares…">
+    <button id="clearAll" type="button">Borrar filtros</button>
+  </div>
 </div></div>
 
 <main>
+  <div id="notice"></div>
   <p id="resultCount"></p>
   <div id="list"></div>
 </main>
@@ -129,29 +143,70 @@
     c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const safeUrl = u => /^https?:\/\//.test(u) ? u : "#";
 
-  const monthKey = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+  const pad = n => String(n).padStart(2, "0");
+  const monthKey = d => d.getFullYear() + "-" + pad(d.getMonth() + 1);
+  const dayKey = d => monthKey(d) + "-" + pad(d.getDate());
   const monthLabel = key => {
     const [y, m] = key.split("-").map(Number);
     const name = new Date(y, m - 1, 1).toLocaleDateString("es-ES", { month:"long" });
     return name.charAt(0).toUpperCase() + name.slice(1) + " " + y;
   };
 
-  // Cada filtro: nombre visible, valores marcados (vacío = todos) y opciones disponibles
   const FILTERS = {
     month:    { label:"Mes",       sel:new Set(), opts:[], fmt:monthLabel },
     brand:    { label:"Marca",     sel:new Set(), opts:[], fmt:v => v },
     category: { label:"Categoría", sel:new Set(), opts:[], fmt:v => v },
   };
-  const state = { text:"", items:[] };
+  const state = { view:"today", text:"", items:[] };
   const valueOf = (item, key) => key === "month" ? monthKey(new Date(item.date)) : item[key];
 
+  function cardHtml(i) {
+    const day = new Date(i.date).toLocaleDateString("es-ES", { day:"numeric", month:"short" });
+    return `
+      <article class="card" style="--c:${COLORS[i.category] || "#888"}">
+        <div class="top">
+          <div class="avatar">${esc((i.brand || "?").charAt(0).toUpperCase())}</div>
+          <div><div class="brand">${esc(i.brand)}</div><div class="src">${esc(i.source)} · ${esc(day)}</div></div>
+          <span class="tag">${esc(i.category)}</span>
+        </div>
+        <a href="${esc(safeUrl(i.link))}" target="_blank" rel="noopener noreferrer">${esc(i.title)}</a>
+        <span class="more">Leer noticia →</span>
+      </article>`;
+  }
+
+  /* ---------- Vista HOY (portada) ---------- */
+  function renderToday() {
+    $("resultCount").textContent = "";
+    if (!state.items.length) {
+      $("notice").innerHTML = "";
+      $("list").innerHTML = `<div class="empty"><div class="big">💄</div>
+        <p>Todavía no hay novedades. Vuelve mañana: el radar se actualiza cada día.</p></div>`;
+      return;
+    }
+    const todayKey = dayKey(new Date());
+    let rows = state.items.filter(i => dayKey(new Date(i.date)) === todayKey);
+    let notice = "";
+
+    if (!rows.length) {
+      // Hoy no hay nada: mostramos el último día con novedades
+      const lastKey = dayKey(new Date(state.items[0].date));
+      rows = state.items.filter(i => dayKey(new Date(i.date)) === lastKey);
+      const label = new Date(state.items[0].date).toLocaleDateString("es-ES",
+        { weekday:"long", day:"numeric", month:"long" });
+      notice = `<div class="notice">Hoy todavía no hay novedades. Te enseño las del último día con noticias: <b>${esc(label)}</b>.</div>`;
+    }
+    $("notice").innerHTML = notice;
+    $("list").innerHTML = `<h2 class="month">${notice ? "Última novedad" : "Novedades de hoy"}
+      <small>${rows.length} noticias</small></h2><div class="grid">${rows.map(cardHtml).join("")}</div>`;
+  }
+
+  /* ---------- Vista HISTÓRICO ---------- */
   function buttonText(key) {
     const f = FILTERS[key], n = f.sel.size;
     if (n === 0) return f.label;
     if (n === 1) return f.label + ": " + f.fmt([...f.sel][0]);
     return f.label + " (" + n + ")";
   }
-
   function refreshButtons() {
     Object.keys(FILTERS).forEach(key => {
       const btn = document.querySelector("#dd-" + key + " .dd-btn");
@@ -162,7 +217,6 @@
     $("clearAll").classList.toggle("show", !!any);
   }
 
-  // Los desplegables se construyen una sola vez, para que no se cierren al marcar opciones
   function buildDropdowns() {
     Object.keys(FILTERS).forEach(key => {
       const f = FILTERS[key];
@@ -186,19 +240,15 @@
       };
       box.querySelector(".dd-panel").onclick = e => e.stopPropagation();
       box.querySelectorAll("input").forEach(cb => {
-        cb.onchange = () => {
-          cb.checked ? f.sel.add(cb.value) : f.sel.delete(cb.value);
-          update();
-        };
+        cb.onchange = () => { cb.checked ? f.sel.add(cb.value) : f.sel.delete(cb.value); render(); };
       });
       box.querySelector(".clear-dd").onclick = () => {
         f.sel.clear();
         box.querySelectorAll("input").forEach(cb => cb.checked = false);
-        update();
+        render();
       };
     });
   }
-
   const closeAll = () => document.querySelectorAll(".dd.open").forEach(d => d.classList.remove("open"));
   document.addEventListener("click", closeAll);
   document.addEventListener("keydown", e => { if (e.key === "Escape") closeAll(); });
@@ -207,13 +257,13 @@
     Object.values(FILTERS).forEach(f => f.sel.clear());
     document.querySelectorAll(".dd-panel input").forEach(cb => cb.checked = false);
     state.text = ""; $("search").value = "";
-    update();
+    render();
   };
-  $("search").oninput = e => { state.text = e.target.value; update(); };
+  $("search").oninput = e => { state.text = e.target.value; render(); };
 
-  function update() { refreshButtons(); renderList(); }
-
-  function renderList() {
+  function renderHistory() {
+    refreshButtons();
+    $("notice").innerHTML = "";
     const q = state.text.toLowerCase();
     const rows = state.items.filter(i =>
       Object.keys(FILTERS).every(k => !FILTERS[k].sel.size || FILTERS[k].sel.has(valueOf(i, k))) &&
@@ -224,51 +274,48 @@
 
     if (!rows.length) {
       $("list").innerHTML = `<div class="empty"><div class="big">💄</div>
-        <p>${state.items.length ? "No hay noticias con estos filtros." :
-        "Todavía no hay novedades. Vuelve mañana: el radar se actualiza cada día."}</p></div>`;
+        <p>${state.items.length ? "No hay noticias con estos filtros." : "Todavía no hay novedades."}</p></div>`;
       return;
     }
-
-    // Agrupar por mes (ya vienen ordenadas de más nueva a más antigua)
     const groups = new Map();
     rows.forEach(i => {
       const k = monthKey(new Date(i.date));
       if (!groups.has(k)) groups.set(k, []);
       groups.get(k).push(i);
     });
-
     let html = "";
     groups.forEach((items, k) => {
-      html += `<h2 class="month">${esc(monthLabel(k))} <small>${items.length} noticias</small></h2><div class="grid">` +
-        items.map(i => {
-          const day = new Date(i.date).toLocaleDateString("es-ES", { day:"numeric", month:"short" });
-          return `
-        <article class="card" style="--c:${COLORS[i.category] || "#888"}">
-          <div class="top">
-            <div class="avatar">${esc((i.brand || "?").charAt(0).toUpperCase())}</div>
-            <div><div class="brand">${esc(i.brand)}</div><div class="src">${esc(i.source)} · ${esc(day)}</div></div>
-            <span class="tag">${esc(i.category)}</span>
-          </div>
-          <a href="${esc(safeUrl(i.link))}" target="_blank" rel="noopener noreferrer">${esc(i.title)}</a>
-          <span class="more">Leer noticia →</span>
-        </article>`;
-        }).join("") + `</div>`;
+      html += `<h2 class="month">${esc(monthLabel(k))} <small>${items.length} noticias</small></h2>
+        <div class="grid">${items.map(cardHtml).join("")}</div>`;
     });
     $("list").innerHTML = html;
   }
 
+  /* ---------- Control de pestañas ---------- */
+  function render() { state.view === "today" ? renderToday() : renderHistory(); }
+  function setView(view) {
+    state.view = view;
+    $("tab-today").classList.toggle("active", view === "today");
+    $("tab-history").classList.toggle("active", view === "history");
+    $("filters").classList.toggle("show", view === "history");
+    closeAll();
+    render();
+  }
+  $("tab-today").onclick = () => setView("today");
+  $("tab-history").onclick = () => setView("history");
+
   fetch("news.json?v=" + Date.now())
     .then(r => r.json())
     .then(data => {
-      state.items = data.items || [];
-      const thisMonth = monthKey(new Date());
+      state.items = (data.items || []).sort((a, b) => b.date.localeCompare(a.date));
+      const todayKey = dayKey(new Date());
       $("sTotal").textContent = state.items.length;
       $("sBrands").textContent = new Set(state.items.map(i => i.brand)).size;
-      $("sMonth").textContent = state.items.filter(i => monthKey(new Date(i.date)) === thisMonth).length;
+      $("sToday").textContent = state.items.filter(i => dayKey(new Date(i.date)) === todayKey).length;
       $("updated").textContent = "Última actualización: " +
         new Date(data.updated).toLocaleString("es-ES", { dateStyle:"long", timeStyle:"short" });
       buildDropdowns();
-      update();
+      setView("today");
     })
     .catch(() => { $("updated").textContent = "No se pudieron cargar las noticias."; });
 </script>
